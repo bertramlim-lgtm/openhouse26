@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vertical Mass–Spring (One Screen)</title>
+  <style>
+    :root{
+      --bg:#070a0f;
+      --panel: rgba(18,26,36,.90);
+      --text:#e8eef7;
+      --muted:#9fb2c8;
+      --border: rgba(255,255,255,.10);
+    }
+    html,body{height:100%; margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;}
+
+    .app{
+      height:100vh;
+      display:grid;
+      grid-template-rows: 1fr auto;
+      gap:12px;
+      padding:12px;
+      box-sizing:border-box;
+      overflow:hidden;
+      position:relative;
+    }
+
+    .main{
+      min-height:0;
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:12px;
+    }
+
+    .card{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:16px;
+      box-shadow:0 16px 40px rgba(0,0,0,.35);
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+      min-height:0;
+    }
+    .topbar{
+      display:flex; justify-content:space-between; align-items:center;
+      padding:8px 10px;
+      border-bottom:1px solid rgba(255,255,255,.08);
+      gap:10px;
+      flex: 0 0 auto;
+    }
+    .title{font-weight:900; font-size:14px;}
+    .hint{color:var(--muted); font-size:12px; line-height:1.2;}
+    canvas{width:100%; height:100%; display:block;}
+
+    .fill{flex:1 1 auto; min-height:0; background:rgba(0,0,0,.12);}
+
+    .graphs{
+      flex:1 1 auto;
+      min-height:0;
+      padding:10px;
+      display:grid;
+      grid-template-rows: 1fr 1fr 1fr;
+      gap:10px;
+      background:rgba(0,0,0,.02);
+    }
+    .graphBox{
+      position:relative;
+      min-height:0;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      overflow:hidden;
+      background:rgba(0,0,0,.12);
+    }
+    .graphLabel{
+      position:absolute; left:10px; top:8px;
+      font-weight:850; font-size:12px; color:rgba(232,238,247,.92);
+      text-shadow:0 2px 8px rgba(0,0,0,.5);
+      pointer-events:none;
+    }
+
+    .controls{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:16px;
+      box-shadow:0 16px 40px rgba(0,0,0,.35);
+      padding:10px 12px;
+      display:grid;
+      grid-template-columns: auto 1fr;
+      gap:12px;
+      align-items:center;
+      overflow:hidden;
+    }
+    .btncol{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+      justify-content:flex-start;
+    }
+    button{
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.06);
+      color:var(--text);
+      border-radius:999px;
+      padding:7px 10px;
+      cursor:pointer;
+      font-weight:850;
+      font-size:12.5px;
+      white-space:nowrap;
+    }
+    button:hover{background:rgba(255,255,255,.10);}
+    button.on{background:rgba(255,255,255,.16); border-color:rgba(255,255,255,.22);}
+
+    .rightcol{
+      min-width:0;
+      display:grid;
+      grid-template-rows: auto auto;
+      gap:10px;
+    }
+
+    .meta{
+      display:flex; flex-wrap:wrap; gap:10px;
+      color:var(--muted);
+      font-size:12.5px;
+      line-height:1.25;
+    }
+    .tag{
+      display:inline-flex;
+      gap:6px;
+      align-items:baseline;
+      padding:4px 10px;
+      border-radius:999px;
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.10);
+      color:#cfe3ff;
+      font-weight:900;
+    }
+    .tag span{color:var(--muted); font-weight:750;}
+
+    .sliders{
+      display:grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
+      gap:10px;
+      align-items:end;
+      min-width:0;
+    }
+    .slider label{
+      display:flex; justify-content:space-between; gap:8px;
+      font-size:12px; color:rgba(232,238,247,.92);
+      margin-bottom:6px;
+      white-space:nowrap;
+    }
+    input[type="range"]{width:100%;}
+
+    @media (max-width: 1100px){
+      .sliders{grid-template-columns: 1fr 1fr 1fr; grid-auto-rows:auto;}
+      .controls{grid-template-columns: 1fr; }
+      .btncol{justify-content:space-between;}
+    }
+
+    /* Optional ACJC logo positioning (left, ~1/3 from bottom) */
+    .acjc-logo{
+      position:absolute;
+      left:18px;
+      bottom:20%;
+      width:160px;
+      opacity:0.35;
+      pointer-events:none;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- If you want the logo, keep this img and place acjc-logo.jpg beside the html -->
+    <img src="acjc-logo.jpg" class="acjc-logo" alt="ACJC Logo">
+
+
+    <div class="main">
+      <!-- Left: animation -->
+      <div class="card">
+        <div class="topbar">
+          <div>
+            <div class="title">Vertical Mass–Spring (about equilibrium)</div>
+            <div class="hint">Displacement is measured relative to equilibrium (weight “balanced out”).</div>
+          </div>
+          <div class="hint" id="status">Running</div>
+        </div>
+        <div class="fill"><canvas id="sim"></canvas></div>
+      </div>
+
+      <!-- Right: graphs -->
+      <div class="card">
+        <div class="topbar">
+          <div class="title">x(t), v(t), a(t)</div>
+                 </div>
+        <div class="graphs">
+          <div class="graphBox"><div class="graphLabel">Displacement x(t)</div><canvas id="gx"></canvas></div>
+          <div class="graphBox"><div class="graphLabel">Velocity v(t)</div><canvas id="gv"></canvas></div>
+          <div class="graphBox"><div class="graphLabel">Acceleration a(t)</div><canvas id="ga"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom: controls -->
+    <div class="controls">
+      <div class="btncol">
+        <button id="play" class="on">Play</button>
+        <button id="pause">Pause</button>
+        <button id="reset">Reset</button>
+        <button id="clear">Clear graphs</button>
+      </div>
+
+      <div class="rightcol">
+        <div class="meta" id="meta"></div>
+
+        <div class="sliders">
+          <div class="slider">
+            <label>m <span id="mVal">0.50 kg</span></label>
+            <input id="m" type="range" min="0.10" max="2.00" step="0.01" value="0.50">
+          </div>
+          <div class="slider">
+            <label>k <span id="kVal">20 N/m</span></label>
+            <input id="k" type="range" min="5" max="80" step="1" value="20">
+          </div>
+          <div class="slider">
+            <label>b <span id="bVal">0.30 N·s/m</span></label>
+            <input id="b" type="range" min="0" max="3.0" step="0.01" value="0">
+          </div>
+          <div class="slider">
+            <label>x₀ <span id="x0Val">0.10 m</span></label>
+            <input id="x0" type="range" min="-0.25" max="0.25" step="0.01" value="0.10">
+          </div>
+          <div class="slider">
+            <label>speed <span id="tsVal">1.0×</span></label>
+            <input id="ts" type="range" min="0.2" max="2.5" step="0.1" value="1.0">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ---------- Canvas helpers ----------
+  function fitCanvas(canvas){
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const r = canvas.getBoundingClientRect();
+    canvas.width  = Math.floor(r.width * dpr);
+    canvas.height = Math.floor(r.height * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return ctx;
+  }
+  function clear(ctx){
+    const r = ctx.canvas.getBoundingClientRect();
+    ctx.clearRect(0,0,r.width,r.height);
+  }
+  function roundRect(ctx,x,y,w,h,r){
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr,y);
+    ctx.arcTo(x+w,y,x+w,y+h,rr);
+    ctx.arcTo(x+w,y+h,x,y+h,rr);
+    ctx.arcTo(x,y+h,x,y,rr);
+    ctx.arcTo(x,y,x+w,y,rr);
+    ctx.closePath();
+  }
+
+  // ---------- Plotting with optional envelope ----------
+  function drawTimeseries(ctx, data, yLabel, yMin, yMax, lineColor, envelope){
+    const r = ctx.canvas.getBoundingClientRect();
+    const W = r.width, H = r.height;
+    clear(ctx);
+
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
+    ctx.fillRect(0,0,W,H);
+
+    const padL=34, padR=10, padT=10, padB=22;
+    const x0=padL, x1=W-padR, y0=padT, y1=H-padB;
+
+    // axes
+    ctx.strokeStyle="rgba(255,255,255,0.14)";
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(x0,y0); ctx.lineTo(x0,y1); ctx.lineTo(x1,y1);
+    ctx.stroke();
+
+    // y ticks
+    ctx.font="11.5px system-ui";
+    for(let i=0;i<=4;i++){
+      const yy = y0 + (y1-y0)*i/4;
+      ctx.strokeStyle="rgba(255,255,255,0.08)";
+      ctx.beginPath(); ctx.moveTo(x0,yy); ctx.lineTo(x1,yy); ctx.stroke();
+      const val = (yMax - (yMax-yMin)*i/4);
+      ctx.fillStyle="rgba(255,255,255,0.55)";
+      ctx.fillText(val.toFixed(2), 3, yy+4);
+    }
+    ctx.fillStyle="rgba(255,255,255,0.55)";
+    ctx.fillText(yLabel, x0+6, H-6);
+
+    if(data.length < 2) return;
+
+    const tStart = data[0].t;
+    const tEnd   = data[data.length-1].t;
+    const dtT    = Math.max(1e-6, tEnd - tStart);
+
+    const mapX = (t)=> x0 + (x1-x0)*(t - tStart)/dtT;
+    const mapY = (y)=> y0 + (y1-y0)*(1 - (y - yMin)/(yMax - yMin));
+
+    // dashed exponential envelopes (if provided)
+    // main line
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for(let i=0;i<data.length;i++){
+      const t = data[i].t;
+      const y = data[i].y;
+      const xx = mapX(t);
+      const yy = mapY(y);
+      if(i===0) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy);
+    }
+    ctx.stroke();
+  }
+
+  // ---------- DOM ----------
+  const simC = document.getElementById("sim");
+  const gxC  = document.getElementById("gx");
+  const gvC  = document.getElementById("gv");
+  const gaC  = document.getElementById("ga");
+  let simCtx, gxCtx, gvCtx, gaCtx;
+
+  const el = id => document.getElementById(id);
+  const mS=el("m"), kS=el("k"), bS=el("b"), x0S=el("x0"), tsS=el("ts");
+  const mVal=el("mVal"), kVal=el("kVal"), bVal=el("bVal"), x0Val=el("x0Val"), tsVal=el("tsVal");
+  const meta=el("meta");
+  const status=el("status");
+  const playBtn=el("play"), pauseBtn=el("pause"), resetBtn=el("reset"), clearBtn=el("clear");
+
+  // ---------- Simulation state ----------
+  let running = true;
+  let t = 0;
+
+  // about equilibrium: x down positive
+  let x = Number(x0S.value);
+  let v = 0;
+
+  const windowSeconds = 10;
+  let seriesX = [], seriesV = [], seriesA = [];
+
+  // envelope reference set on reset
+  let envT0 = 0;
+  let envA0 = Math.abs(Number(x0S.value)); // A at reset
+
+  // Graph colours (high contrast on dark bg)
+  const COL_X = "rgba(64, 226, 150, 0.95)"; // green
+  const COL_V = "rgba(80, 190, 255, 0.95)"; // cyan/blue
+  const COL_A = "rgba(231, 108, 255, 0.95)"; // magenta
+  const COL_ENV = "rgba(255,255,255,0.55)";  // dashed envelope
+
+  function derived(){
+    const m = Number(mS.value), k = Number(kS.value);
+    const w0 = Math.sqrt(k/m);
+    const f0 = w0/(2*Math.PI);
+    const T  = (f0>0) ? 1/f0 : Infinity;
+    return { w0, f0, T };
+  }
+
+  function dampingBeta(){
+    const m = Number(mS.value), b = Number(bS.value);
+    return (m>0) ? (b/(2*m)) : 0;
+  }
+
+  function resetState(){
+    t = 0;
+    x = Number(x0S.value);
+    v = 0;
+    seriesX = [];
+    seriesV = [];
+    seriesA = [];
+
+    envT0 = 0;
+    envA0 = Math.abs(x); // with v0=0, amplitude ≈ |x0|
+  }
+  function clearGraphs(){
+    seriesX = [];
+    seriesV = [];
+    seriesA = [];
+    // keep envelope reference
+  }
+
+  // RK4
+  function step(dt){
+    const m = Number(mS.value), k = Number(kS.value), b = Number(bS.value);
+    const ax = (xx, vv) => -(b/m)*vv - (k/m)*xx;
+
+    const k1x = v;
+    const k1v = ax(x, v);
+
+    const k2x = v + 0.5*dt*k1v;
+    const k2v = ax(x + 0.5*dt*k1x, v + 0.5*dt*k1v);
+
+    const k3x = v + 0.5*dt*k2v;
+    const k3v = ax(x + 0.5*dt*k2x, v + 0.5*dt*k2v);
+
+    const k4x = v + dt*k3v;
+    const k4v = ax(x + dt*k3x, v + dt*k3v);
+
+    x += (dt/6)*(k1x + 2*k2x + 2*k3x + k4x);
+    v += (dt/6)*(k1v + 2*k2v + 2*k3v + k4v);
+
+    const a = ax(x, v);
+    t += dt;
+
+    seriesX.push({t, y:x});
+    seriesV.push({t, y:v});
+    seriesA.push({t, y:a});
+
+    const tMin = t - windowSeconds;
+    while(seriesX.length && seriesX[0].t < tMin) seriesX.shift();
+    while(seriesV.length && seriesV[0].t < tMin) seriesV.shift();
+    while(seriesA.length && seriesA[0].t < tMin) seriesA.shift();
+  }
+
+  function getRanges(){
+    const amp = Math.max(0.08, Math.abs(Number(x0S.value)) + 0.05);
+    const xMin = -1.2*amp, xMax = 1.2*amp;
+
+    const m = Number(mS.value), k = Number(kS.value);
+    const w0 = Math.sqrt(k/m);
+    const vAmp = w0*amp;
+    const vMin = -1.2*vAmp, vMax = 1.2*vAmp;
+
+    const aAmp = w0*w0*amp;
+    const aMin = -1.2*aAmp, aMax = 1.2*aAmp;
+
+    return {xMin,xMax,vMin,vMax,aMin,aMax};
+  }
+
+  // Animation
+  function drawSim(){
+    const ctx = simCtx;
+    const r = ctx.canvas.getBoundingClientRect();
+    const W = r.width, H = r.height;
+    clear(ctx);
+
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
+    ctx.fillRect(0,0,W,H);
+
+    const midX = W*0.5;
+    const topY = 32;
+    const eqY = H*0.52;
+    const scale = Math.min(340, H*0.78);
+    const y = eqY + x*scale;
+
+    ctx.strokeStyle = "rgba(255,255,255,0.30)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(midX-150, topY);
+    ctx.lineTo(midX+150, topY);
+    ctx.stroke();
+
+    const coils = 15;
+    const springTop = topY + 10;
+    const springBot = y - 44;
+    const L = Math.max(30, springBot - springTop);
+    const dx = 40;
+
+    ctx.strokeStyle = "rgba(255,255,255,0.82)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(midX, springTop);
+    for(let i=1;i<=coils;i++){
+      const yy = springTop + (L*i/coils);
+      const xx = midX + (i%2===0 ? -dx : dx);
+      ctx.lineTo(xx, yy);
+    }
+    ctx.lineTo(midX, springBot);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(midX, springBot);
+    ctx.lineTo(midX, y-18);
+    ctx.stroke();
+
+    const mw = 100, mh = 66;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 2;
+    roundRect(ctx, midX-mw/2, y-mh/2, mw, mh, 12);
+    ctx.fill(); ctx.stroke();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.setLineDash([6,6]);
+    ctx.beginPath();
+    ctx.moveTo(14, eqY);
+    ctx.lineTo(W-14, eqY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.font = "12px system-ui";
+    ctx.fillText("equilibrium", 18, eqY-8);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(midX+120, eqY);
+    ctx.lineTo(midX+120, y);
+    ctx.stroke();
+    const dir = (y>=eqY)? 1 : -1;
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.beginPath();
+    ctx.moveTo(midX+120, y);
+    ctx.lineTo(midX+114, y-10*dir);
+    ctx.lineTo(midX+126, y-10*dir);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillText("x", midX+130, (eqY+y)/2);
+
+    ctx.fillStyle = "rgba(255,255,255,0.70)";
+    ctx.font = "12px system-ui";
+    ctx.fillText(`t = ${t.toFixed(2)} s`, 14, 22);
+  }
+
+  // UI
+  function updateLabels(){
+    const m = Number(mS.value), k = Number(kS.value), b = Number(bS.value);
+    const x0 = Number(x0S.value), ts = Number(tsS.value);
+    mVal.textContent = `${m.toFixed(2)} kg`;
+    kVal.textContent = `${k.toFixed(0)} N/m`;
+    bVal.textContent = `${b.toFixed(2)} N·s/m`;
+    x0Val.textContent = `${x0.toFixed(2)} m`;
+    tsVal.textContent = `${ts.toFixed(1)}×`;
+
+    const { w0, f0, T } = derived();
+    meta.innerHTML =
+      `<div class="tag">ω₀ <span>${w0.toFixed(2)} rad/s</span></div>` +
+      `<div class="tag">f₀ <span>${f0.toFixed(2)} Hz</span></div>` +
+      `<div class="tag">T <span>${T.toFixed(2)} s</span></div>`;
+  }
+  function setRunning(r){
+    running = r;
+    playBtn.classList.toggle("on", r);
+    pauseBtn.classList.toggle("on", !r);
+    status.textContent = r ? "Running" : "Paused";
+  }
+
+  // Events
+  playBtn.onclick = () => setRunning(true);
+  pauseBtn.onclick = () => setRunning(false);
+  resetBtn.onclick = () => resetState();
+  clearBtn.onclick = () => clearGraphs();
+  [mS,kS,bS,x0S,tsS].forEach(inp => inp.addEventListener("input", updateLabels));
+
+  // Resize
+  function resizeAll(){
+    simCtx = fitCanvas(simC);
+    gxCtx  = fitCanvas(gxC);
+    gvCtx  = fitCanvas(gvC);
+    gaCtx  = fitCanvas(gaC);
+  }
+  window.addEventListener("resize", resizeAll);
+  resizeAll();
+
+  // Loop
+  let last = performance.now();
+  function tick(now){
+    const dtReal = (now - last) / 1000;
+    last = now;
+
+    const ts = Number(tsS.value);
+    const dt = Math.min(0.03, dtReal) * ts;
+
+    if(running){
+      const sub = 3;
+      for(let i=0;i<sub;i++) step(dt/sub);
+    }
+
+    updateLabels();
+    drawSim();
+
+    const {xMin,xMax,vMin,vMax,aMin,aMax} = getRanges();
+    const { w0 } = derived();
+    const beta = dampingBeta();
+    const showEnv = Number(bS.value) > 0.0001 && envA0 > 0.0001;
+
+    // envelope functions use t relative to reset time (envT0 = 0 here)
+    const Aexp = (tt)=> envA0 * Math.exp(-beta * Math.max(0, tt - envT0));
+    const envX = { enabled: showEnv, color: COL_ENV, A: (tt)=> Aexp(tt) };
+    const envV = { enabled: showEnv, color: COL_ENV, A: (tt)=> w0 * Aexp(tt) };
+    const envA = { enabled: showEnv, color: COL_ENV, A: (tt)=> (w0*w0) * Aexp(tt) };
+
+    drawTimeseries(gxCtx, seriesX, "x (m)",     xMin, xMax, COL_X, envX);
+    drawTimeseries(gvCtx, seriesV, "v (m/s)",   vMin, vMax, COL_V, envV);
+    drawTimeseries(gaCtx, seriesA, "a (m/s²)",  aMin, aMax, COL_A, envA);
+
+    requestAnimationFrame(tick);
+  }
+
+  // Start
+  setRunning(true);
+  resetState();
+  updateLabels();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

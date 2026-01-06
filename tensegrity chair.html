@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tensegrity (3D) — 5 Vertical Strings</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel: rgba(18,26,36,.92);
+      --text:#e8eef7;
+      --muted:#9fb2c8;
+
+      --yellow:#f2c230;
+      --yellowShadow:#b38616;
+
+      --cable:#ffffff;
+
+      --upper:#b96bff;      /* purple */
+      --bottom:#00ff8a;     /* green */
+      --load:#ff4b4b;       /* red (load) */
+      --normal:#4da3ff;     /* blue */
+      --wbottom:#ff3bd4;    /* magenta (bottom plate weight) */
+    }
+    body{
+      margin:0; padding:16px; box-sizing:border-box;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(900px 500px at 20% 10%, #132033 0%, var(--bg) 60%);
+      color:var(--text);
+      display:flex; gap:16px; min-height:100vh;
+    }
+    .left{ flex: 1 1 auto; min-width: 320px; display:flex; flex-direction:column; gap:10px; }
+    canvas{
+      width:100%;
+      height:min(80vh, 820px);
+      background: linear-gradient(180deg, #0c121b 0%, #0a0f16 100%);
+      border-radius: 18px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.45);
+      cursor: grab;
+    }
+    canvas:active{ cursor: grabbing; }
+
+    .panel{
+      width: 420px; max-width: 52vw;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 18px;
+      padding: 14px 14px 12px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.35);
+      position: sticky; top: 16px; height: fit-content;
+    }
+    h1{ font-size: 16px; margin:0 0 8px; font-weight: 780; }
+    .sub{ color:var(--muted); font-size: 12.5px; line-height:1.35; margin-bottom: 12px; }
+
+    .row{ margin: 10px 0; }
+    label{
+      display:flex; justify-content:space-between; align-items:baseline;
+      font-size: 12.5px; margin-bottom: 6px;
+    }
+    input[type="range"]{ width:100%; }
+
+    .pill{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    button{
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 10px;
+      cursor:pointer;
+      font-weight:750;
+      font-size: 12.5px;
+      user-select:none;
+    }
+    button:hover{ background: rgba(255,255,255,.10); }
+    button.on{
+      background: rgba(255,255,255,.16);
+      border-color: rgba(255,255,255,.20);
+    }
+.canvas-wrap{
+  position: relative;
+  width: 100%;
+}
+
+.acjc-logo{
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  width: 160px;          /* BIGGER logo */
+  opacity: 0.35;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
+}
+
+
+  </style>
+</head>
+<body>
+  <div class="left">
+    <div class="canvas-wrap">
+  <canvas id="c"></canvas>
+  <img src="acjc-logo.jpg" class="acjc-logo" alt="ACJC Logo">
+</div>
+
+  </div>
+
+  <div class="panel">
+    <h1>Tensegrity Structure (3D)</h1>
+    <div class="sub">
+      <b>Drag</b> to rotate (drag down shows more of the top surface). <b>Scroll</b> to zoom.
+      Toggle force sets below and adjust <b>Load</b>.
+    </div>
+
+    <div class="row">
+      <label>Load (lighter → heavier)</label>
+      <input id="W" type="range" min="0" max="100" step="1" value="25">
+    </div>
+
+    <div class="pill">
+      <button id="upperBtn">Forces on upper structure</button>
+      <button id="bottomBtn">Forces on bottom structure</button>
+      <button id="viewBtn">View preset</button>
+      <button id="resetBtn">Reset view</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  const elLoad = document.getElementById('W');
+  const upperBtn = document.getElementById('upperBtn');
+  const bottomBtn = document.getElementById('bottomBtn');
+  const viewBtn = document.getElementById('viewBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  let showUpper = false;
+  let showBottom = false;
+
+  upperBtn.onclick = () => { showUpper = !showUpper; upperBtn.classList.toggle('on', showUpper); };
+  bottomBtn.onclick = () => { showBottom = !showBottom; bottomBtn.classList.toggle('on', showBottom); };
+
+  // ---------- Canvas / DPR ----------
+  function resize(){
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.floor(r.width * dpr);
+    canvas.height = Math.floor(r.height * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Views (no drag inversion now) ----------
+  const views = [
+    { name:"Isometric", yaw: 0.85, pitch: 0.35 },
+    { name:"Front",     yaw: 0.00, pitch: 0.35 },
+    { name:"Side",      yaw: 1.55, pitch: 0.35 },
+    { name:"Top",       yaw: 0.00, pitch: -1.05 },
+  ];
+  let viewIndex = 0;
+
+  let yaw = views[0].yaw;
+  let pitch = views[0].pitch;
+
+  viewBtn.onclick = () => {
+    viewIndex = (viewIndex + 1) % views.length;
+    yaw = views[viewIndex].yaw;
+    pitch = views[viewIndex].pitch;
+  };
+
+  // ---------- Orbit camera + scroll zoom ----------
+  let camDist = 680;
+
+  resetBtn.onclick = () => {
+    viewIndex = 0;
+    yaw = views[0].yaw;
+    pitch = views[0].pitch;
+    camDist = 680;
+  };
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = clamp(camDist + e.deltaY * 0.6, 320, 1400);
+  }, { passive:false });
+
+  // Drag rotate
+  let dragging = false, lastX=0, lastY=0;
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+
+    const sx = 0.007;
+    const sy = 0.007;
+
+    // Horizontal: drag LEFT => clockwise (top view). Achieved by yaw += dx * sx.
+    yaw -= dx * sx;
+
+    // Vertical: drag DOWN => see more top surface => pitch decreases
+    pitch -= dy * sy;
+
+    pitch = clamp(pitch, -1.45, 1.45);
+  });
+  canvas.addEventListener('pointerup', () => dragging = false);
+  canvas.addEventListener('pointercancel', () => dragging = false);
+
+  function clamp(x,a,b){ return Math.max(a, Math.min(b,x)); }
+  function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // ---------- 3D math ----------
+  function rotY(v,a){
+    const c=Math.cos(a), s=Math.sin(a);
+    return {x:v.x*c + v.z*s, y:v.y, z:-v.x*s + v.z*c};
+  }
+  function rotX(v,a){
+    const c=Math.cos(a), s=Math.sin(a);
+    return {x:v.x, y:v.y*c - v.z*s, z:v.y*s + v.z*c};
+  }
+  function project(v, cam){
+    const vv = rotX(rotY(v, cam.yaw), cam.pitch);
+    const z = vv.z + cam.dist;
+    const f = cam.fov / z;
+    return { x: cam.cx + vv.x*f, y: cam.cy - vv.y*f, z };
+  }
+
+  // ---------- Geometry (UNCHANGED) ----------
+  const dims = {
+    plateW: 330,
+    plateD: 230,
+    plateT: 18,
+    height: 270,
+    inset: 28,
+
+    postW: 22,
+    postD: 22,
+    armLen: 120,
+    armH: 22,
+    armD: 22,
+    postH: 170,
+
+    innerGap: 75
+  };
+
+  function makeBox(center, w, h, d){
+    const x=center.x, y=center.y, z=center.z;
+    const hw=w/2, hh=h/2, hd=d/2;
+    const v = [
+      {x:x-hw,y:y-hh,z:z-hd}, {x:x+hw,y:y-hh,z:z-hd}, {x:x+hw,y:y+hh,z:z-hd}, {x:x-hw,y:y+hh,z:z-hd},
+      {x:x-hw,y:y-hh,z:z+hd}, {x:x+hw,y:y-hh,z:z+hd}, {x:x+hw,y:y+hh,z:z+hd}, {x:x-hw,y:y+hh,z:z+hd},
+    ];
+    const f = [
+      {idx:[0,1,2,3]}, {idx:[4,5,6,7]}, {idx:[0,1,5,4]},
+      {idx:[3,2,6,7]}, {idx:[1,2,6,5]}, {idx:[0,3,7,4]},
+    ];
+    return {v,f};
+  }
+
+  function parseColor(c){
+    c = c.trim();
+    if (c.startsWith('#')){
+      const x = c.slice(1);
+      const v = x.length===3 ? x.split('').map(ch=>ch+ch).join('') : x;
+      const n = parseInt(v,16);
+      return { r:(n>>16)&255, g:(n>>8)&255, b:n&255 };
+    }
+    const m = c.match(/(\d+)\D+(\d+)\D+(\d+)/);
+    if (m) return { r:+m[1], g:+m[2], b:+m[3] };
+    return { r:242, g:194, b:48 };
+  }
+  function mix(a,b,t){
+    const ca = parseColor(a), cb = parseColor(b);
+    const r = Math.round(ca.r + (cb.r - ca.r)*t);
+    const g = Math.round(ca.g + (cb.g - ca.g)*t);
+    const bl = Math.round(ca.b + (cb.b - ca.b)*t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  function buildBottomL(bottomY){
+    const innerX = 0;
+    const jointX = innerX - dims.armLen;
+    const armCenterX = (jointX + innerX)/2;
+    const postCenterX = jointX - dims.postW/2;
+
+    const postTopY = bottomY + dims.plateT + dims.postH;
+    const armY = postTopY - dims.armH/2;
+
+    const post = makeBox(
+      {x: postCenterX, y: bottomY + dims.plateT + dims.postH/2, z: 0},
+      dims.postW, dims.postH, dims.postD
+    );
+    const arm = makeBox(
+      {x: armCenterX, y: armY, z: 0},
+      dims.armLen, dims.armH, dims.armD
+    );
+
+    const innerEnd = { x: innerX, y: armY, z: 0 };
+    return { post, arm, innerEnd };
+  }
+
+  function buildTopL(topY){
+    const innerX = 0;
+    const jointX = innerX + dims.armLen;
+    const armCenterX = (innerX + jointX)/2;
+    const postCenterX = jointX + dims.postW/2;
+
+    const topPlateUndersideY = topY;
+    const postTopY = topPlateUndersideY;
+    const postBottomY = postTopY - dims.postH;
+    const armY = postBottomY + dims.armH/2;
+
+    const post = makeBox(
+      {x: postCenterX, y: (postTopY + postBottomY)/2, z: 0},
+      dims.postW, dims.postH, dims.postD
+    );
+    const arm = makeBox(
+      {x: armCenterX, y: armY, z: 0},
+      dims.armLen, dims.armH, dims.armD
+    );
+
+    const innerEnd = { x: innerX, y: armY, z: 0 };
+    return { post, arm, innerEnd };
+  }
+
+  function scene(){
+    const bottomY = 0;
+    const topY = dims.height;
+
+    const bottomPlate = makeBox({x:0,y:bottomY + dims.plateT/2,z:0}, dims.plateW, dims.plateT, dims.plateD);
+    const topPlate    = makeBox({x:0,y:topY    + dims.plateT/2,z:0}, dims.plateW, dims.plateT, dims.plateD);
+
+    let offsetDown = 0;
+    let bottom = buildBottomL(bottomY);
+    const top = buildTopL(topY);
+
+    const currentGap = bottom.innerEnd.y - top.innerEnd.y;
+    if (currentGap < dims.innerGap){
+      offsetDown = (dims.innerGap - currentGap);
+      bottom = buildBottomL(bottomY - offsetDown);
+    }
+
+    const hw = dims.plateW/2 - dims.inset;
+    const hd = dims.plateD/2 - dims.inset;
+
+    const corners = [
+      {name:"FL", x:-hw, z:-hd},
+      {name:"FR", x: hw, z:-hd},
+      {name:"BL", x:-hw, z: hd},
+      {name:"BR", x: hw, z: hd},
+    ];
+
+    const strings = corners.map(c => ({
+      name: c.name,
+      top: {x:c.x, y: topY + dims.plateT, z:c.z},
+      bot: {x:c.x, y: (bottomY - offsetDown) + dims.plateT, z:c.z},
+      role:"corner"
+    }));
+
+    const topOfCentral = { x: bottom.innerEnd.x, y: bottom.innerEnd.y + 2, z:0 };
+    const botOfCentral = { x: top.innerEnd.x,    y: top.innerEnd.y - 2,    z:0 };
+    strings.push({ name:"C", top: topOfCentral, bot: botOfCentral, role:"center" });
+
+    return {
+      bottomPlate, topPlate,
+      post1: bottom.post, arm1: bottom.arm,
+      post2: top.post,    arm2: top.arm,
+      strings, topY, bottomY: (bottomY - offsetDown)
+    };
+  }
+
+  // ---------- Forces (adjusted per your constraints) ----------
+  // Slider sets additional load, but there is a minimum self-weight of the top structure.
+  const W_TOP_MIN = 180;
+  const W_TOP_VAR_MAX = 720;
+
+  // Bottom plate weight is constant and DIFFERENT colour from load arrow.
+  const W_BOTTOM = 220;
+
+  // Nonlinear corner share: starts small, ramps faster.
+function cornerForceFrom(u, Wtop){
+  // u in [0,1]
+  // Corner forces are ALWAYS downward and non-zero once load > minimum
+  const gamma = 2.2;
+
+  // Minimum physically meaningful tension in corner strings
+  const Fmin = 12;
+
+  // Nonlinear ramp (starts small, grows faster)
+  const scaled = Math.pow(u, gamma);
+
+  return Fmin + scaled * 0.25 * Wtop;
+}
+
+
+  function forces(slider){
+    const u = slider / 100;
+    const Wtop = W_TOP_MIN + u * W_TOP_VAR_MAX;
+
+    const Fcorner = cornerForceFrom(u, Wtop);
+
+    // (1) Central string forces equal and opposite:
+    // Choose tension T such that upper structure is in equilibrium:
+    // Upward: T
+    // Downward: Wtop + 4Fcorner
+    // => T = Wtop + 4Fcorner
+    const T = Wtop + 4*Fcorner;
+
+    // Bottom structure equilibrium:
+    // Upward: 4Fcorner + N
+    // Downward: T + Wbottom
+    // => N = T + Wbottom - 4Fcorner (varies with load)
+    const N = T + W_BOTTOM - 4*Fcorner;
+
+    return { u, Wtop, Wbottom: W_BOTTOM, Fcorner, Tcentral: T, N };
+  }
+
+  function arrowLenFrom(F){
+    return clamp(F * 0.11, 0, 160);
+  }
+
+  // ---------- Drawing ----------
+  function draw(){
+    const r = canvas.getBoundingClientRect();
+    const w = r.width, h = r.height;
+
+    const cam = { yaw, pitch, dist: camDist, fov: 700, cx: w*0.52, cy: h*0.62 };
+
+    ctx.clearRect(0,0,w,h);
+
+    // subtle floor
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,.03)";
+    ctx.beginPath();
+    ctx.ellipse(w*0.52, h*0.82, w*0.34, h*0.10, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    const S = scene();
+    const load = Number(elLoad.value);
+
+    const yellow = css("--yellow");
+    const yellowShadow = css("--yellowShadow");
+
+    // Face painter
+    const faces = [];
+    function addBox(box, topBoost=0){
+      const verts = box.v;
+      for (const face of box.f){
+        const pts3 = face.idx.map(i => verts[i]);
+        const pts2 = pts3.map(p => project(p, cam));
+        const depth = pts2.reduce((a,p)=>a+p.z,0)/pts2.length;
+        faces.push({ pts2, depth, topBoost });
+      }
+    }
+
+    addBox(S.bottomPlate, 0);
+    addBox(S.topPlate, 0.02);
+    addBox(S.post1, 0);
+    addBox(S.arm1, 0.02);
+    addBox(S.post2, 0);
+    addBox(S.arm2, 0.02);
+
+    faces.sort((a,b)=> b.depth - a.depth);
+
+    for (const f of faces){
+      const shade = 0.92 + f.topBoost;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(f.pts2[0].x, f.pts2[0].y);
+      for (let i=1;i<f.pts2.length;i++) ctx.lineTo(f.pts2[i].x, f.pts2[i].y);
+      ctx.closePath();
+      ctx.fillStyle = mix(yellowShadow, yellow, shade);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.16)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Strings
+    const cableColor = css("--cable");
+    const colUpper = css("--upper");
+    const colBottom = css("--bottom");
+    const loadColor = css("--load");
+    const normalColor = css("--normal");
+    const wbottomColor = css("--wbottom");
+
+    const F = forces(load);
+
+    // Sort strings by depth
+    const items = S.strings.map(s => {
+      const mid = { x:s.top.x, y:(s.top.y+s.bot.y)/2, z:s.top.z };
+      return { s, depth: project(mid, cam).z };
+    }).sort((a,b)=> b.depth - a.depth);
+
+    for (const it of items){
+      const s = it.s;
+      drawLine3D(s.bot, s.top, cableColor, 2.2, cam, 0.95);
+      drawDot3D(s.top, "rgba(255,255,255,.85)", 3.0, cam);
+      drawDot3D(s.bot, "rgba(255,255,255,.85)", 3.0, cam);
+    }
+
+    const cornerStrings = S.strings.filter(s => s.role === "corner");
+    const central = S.strings.find(s => s.role === "center");
+
+    // No offsets — arrows lie exactly on their lines
+    const offLoad = {x: 0, z: 0};
+    // Central-string arrows: tiny left/right split, but the pair remains centred overall
+const centralGap = 6;   // small horizontal separation (try 4–10)
+    const offBottomW = {x: 0, z: 0};
+    const offNormal  = {x: 0, z: 0};
+
+    // ----- UPPER structure forces -----
+    if (showUpper){
+      // Load arrow (tail on top surface), slightly offset
+      const topSurfaceY = S.topY + dims.plateT;
+      const Lw = arrowLenFrom(F.Wtop);
+      drawArrow3D(
+        { x:offLoad.x, y: topSurfaceY, z:offLoad.z },
+        { x:offLoad.x, y: topSurfaceY - Lw, z:offLoad.z },
+        loadColor, cam
+      );
+
+      // 4 corner forces downward at top attachments (equal to bottom corner up)
+      const Lc = arrowLenFrom(F.Fcorner);
+      for (const s of cornerStrings){
+        const start = { x:s.top.x, y:s.top.y - 2, z:s.top.z };
+        const end   = { x:s.top.x, y:s.top.y - Lc, z:s.top.z };
+        drawArrow3D(start, end, colUpper, cam);
+      }
+
+      // Central force upward at bottom of central string (offset so it doesn't align)
+      const Lt = arrowLenFrom(F.Tcentral);
+      // Central (UP) at bottom of central string — slightly left
+drawArrow3D(
+  { x:central.bot.x - centralGap/2, y:central.bot.y + 2, z:central.bot.z },
+  { x:central.bot.x - centralGap/2, y:central.bot.y + 2 + Lt, z:central.bot.z },
+  colUpper, cam
+);
+
+
+      drawLabel2D("Upper structure forces", colUpper, 16, 22);
+    }
+
+    // ----- BOTTOM structure forces -----
+    if (showBottom){
+      // 4 corner forces upward at bottom attachments (same magnitude as top-down)
+      const Lc = arrowLenFrom(F.Fcorner);
+      for (const s of cornerStrings){
+        const start = { x:s.bot.x, y:s.bot.y + 2, z:s.bot.z };
+        const end   = { x:s.bot.x, y:s.bot.y + 2 + Lc, z:s.bot.z };
+        drawArrow3D(start, end, colBottom, cam);
+      }
+
+      // Central force downward at top of central string (same magnitude as central up)
+      const Lt = arrowLenFrom(F.Tcentral);
+// Central (DOWN) at top of central string — slightly right
+drawArrow3D(
+  { x:central.top.x + centralGap/2, y:central.top.y - 2, z:central.top.z },
+  { x:central.top.x + centralGap/2, y:central.top.y - 2 - Lt, z:central.top.z },
+  colBottom, cam
+);
+
+
+      // Bottom plate top surface (for centre arrows)
+      const bottomTopSurfaceY = S.bottomY + dims.plateT;
+
+      // Normal reaction (varies with load), offset so it doesn't overlap the weight arrow
+      const Ln = arrowLenFrom(F.N);
+      drawArrow3D(
+        { x:offNormal.x, y: bottomTopSurfaceY + 2, z:offNormal.z },
+        { x:offNormal.x, y: bottomTopSurfaceY + 2 + Ln, z:offNormal.z },
+        normalColor, cam
+      );
+
+      // Bottom plate weight (constant), DIFFERENT colour from load arrow, offset opposite
+      const Lwb = arrowLenFrom(F.Wbottom);
+      drawArrow3D(
+        { x:offBottomW.x, y: bottomTopSurfaceY + 2, z:offBottomW.z },
+        { x:offBottomW.x, y: bottomTopSurfaceY + 2 - Lwb, z:offBottomW.z },
+        wbottomColor, cam
+      );
+
+      drawLabel2D("Bottom structure forces", colBottom, 16, 40);
+    }
+  }
+
+  function drawLabel2D(text, color, x, y){
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.95;
+    ctx.font = "12px system-ui";
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  function drawLine3D(a,b,stroke,width,cam,alpha=1){
+    const pa = project(a,cam), pb = project(b,cam);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawDot3D(p, fill, r, cam){
+    const pp = project(p, cam);
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(pp.x, pp.y, r, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawArrow3D(a,b,color,cam){
+    const pa = project(a,cam), pb = project(b,cam);
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const L = Math.hypot(dx,dy) || 1;
+    const ux = dx/L, uy = dy/L;
+    const px = -uy, py = ux;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap="round";
+    ctx.globalAlpha = 0.98;
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+
+    const ah = 12, aw = 8;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(pb.x, pb.y);
+    ctx.lineTo(pb.x - ux*ah + px*aw, pb.y - uy*ah + py*aw);
+    ctx.lineTo(pb.x - ux*ah - px*aw, pb.y - uy*ah - py*aw);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function loop(){ draw(); requestAnimationFrame(loop); }
+  loop();
+})();
+</script>
+</body>
+</html>
